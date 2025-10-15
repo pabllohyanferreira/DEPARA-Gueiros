@@ -1,0 +1,10 @@
+# Biblioteca para monitorar alterações em arquivos e diretórios
+watchdog==3.0.0
+
+# Biblioteca para criar serviços do Windows
+pywin32==306
+
+# Utilitários adicionais (opcional, mas recomendado)
+# Para logs mais avançados
+colorlog==6.7.0
+

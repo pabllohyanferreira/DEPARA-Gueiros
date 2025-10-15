@@ -1,0 +1,21 @@
+{
+    "server": {
+        "host": "0.0.0.0",
+        "port": 5555,
+        "sync_folder": "pasta_sincronizada",
+        "auth_token": "dbaaccesskey",
+        "max_file_size_mb": 100,
+        "allowed_extensions": ["pdf", "xlsx", "xls", "docx", "doc", "xml", "txt", "zip", "rar", "jpg", "png"],
+        "log_file": "logs/server.log"
+    },
+    "client": {
+        "server_host": "192.168.1.100",
+        "server_port": 5555,
+        "watch_folder": "pasta_para_sincronizar",
+        "auth_token": "dbaaccesskey",
+        "reconnect_interval": 10,
+        "ignore_patterns": ["*.tmp", "~$*", "*.temp", "*.log", "Thumbs.db", ".DS_Store"],
+        "log_file": "logs/client.log"
+    }
+}
+
