@@ -2,7 +2,7 @@
 watchdog==3.0.0
 
 # Biblioteca para criar serviços do Windows
-pywin32==306
+pywin32>=306
 
 # Utilitários adicionais (opcional, mas recomendado)
 # Para logs mais avançados
