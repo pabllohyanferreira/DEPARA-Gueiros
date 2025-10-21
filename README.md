@@ -389,7 +389,7 @@ python client_service.py remove     # Desinstalar
 ### No Cliente (Empresa)
 
 1. Coloque arquivos na pasta `pasta_para_sincronizar`
-2. **Os arquivos sincronizam AUTOMATICAMENTE em até 1 segundo!** ⚡
+2. **Os arquivos sincronizam AUTOMATICAMENTE em até 3 segundos!** ⚡
 3. Modificações e exclusões também são sincronizadas automaticamente
 
 ### No Servidor (Contador)
@@ -400,16 +400,16 @@ python client_service.py remove     # Desinstalar
 ### 💡 Como Funciona
 
 **Sistema de Verificação Contínua:**
-- ✅ **Verifica arquivos novos a cada 1 segundo**
-- ✅ **Sincronização instantânea e automática**
+- ✅ **Verifica arquivos novos a cada 3 segundos**
+- ✅ **Sincronização automática em tempo real**
 - ✅ **Não precisa reiniciar o serviço**
 - ✅ **Funciona 24/7 em background**
 
 **Comportamento:**
-- **Arquivos novos:** Detectados e sincronizados em até 1 segundo
+- **Arquivos novos:** Detectados e sincronizados em até 3 segundos
 - **Arquivos modificados:** Sincronizados automaticamente
 - **Arquivos deletados:** Sincronizados automaticamente
-- **Sistema sempre ativo:** Loop de verificação constante
+- **Sistema sempre ativo:** Loop de verificação constante a cada 3 segundos
 
 ---
 
