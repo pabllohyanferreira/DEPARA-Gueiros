@@ -110,16 +110,14 @@ install_client_service.bat
 ## 🧪 TESTE FINAL
 
 ### **No Cliente:**
-1. Crie a pasta: `pasta_para_sincronizar`
-2. Coloque um arquivo dentro (ex: `teste.pdf`)
-3. **Reinicie o serviço** (importante!):
-   ```cmd
-   python client_service.py restart
-   ```
+1. Coloque um arquivo na pasta: `pasta_para_sincronizar` (ex: `teste.pdf`)
+2. **Aguarde 1-2 segundos**
 
 ### **No Servidor:**
 1. Vá até a pasta: `pasta_sincronizada`
-2. **Veja o arquivo aparecer!** 🎉
+2. **Veja o arquivo aparecer automaticamente!** 🎉
+
+⚡ **Sincronização instantânea! Sem necessidade de restart!**
 
 ---
 
@@ -127,11 +125,12 @@ install_client_service.bat
 
 ### **Cliente (Empresa):**
 - Coloque arquivos em: `pasta_para_sincronizar`
-- Sincronização é **automática**
+- Sincronização é **AUTOMÁTICA** em até 1 segundo! ⚡
+- **Não precisa reiniciar nada!**
 
 ### **Servidor (Contador):**
 - Arquivos aparecem em: `pasta_sincronizada`
-- **Instantaneamente** após criados
+- **Automaticamente** em até 1 segundo
 
 ---
 
@@ -143,7 +142,7 @@ install_client_service.bat
 3. ✅ IP está correto no `config.json`?
 4. ✅ Senha é a mesma nos dois?
 5. ✅ Ping funciona?
-6. ✅ **Reiniciou o cliente** após criar arquivos?
+6. ✅ **Aguardou 1-2 segundos?** (sincronização automática)
 
 ### **Erro de conexão:**
 ```cmd
@@ -155,11 +154,10 @@ python server_service.py restart
 python client_service.py restart
 ```
 
-### **Arquivos antigos não sincronizam:**
-⚠️ **Solução:** Reinicie o serviço do cliente
-```cmd
-python client_service.py restart
-```
+### **Sistema verifica constantemente:**
+✅ **Loop de verificação a cada 1 segundo**
+✅ **Sincronização automática instantânea**
+✅ **Não precisa reiniciar manualmente**
 
 ---
 

@@ -211,6 +211,37 @@ class FileSyncClient:
         
         self.logger.info(f"Sincronização inicial completa! {file_count} arquivos processados")
     
+    def check_for_new_files(self):
+        """Verifica arquivos novos (backup do watchdog)"""
+        if not os.path.exists(self.watch_folder):
+            return
+        
+        try:
+            current_files = set()
+            for root, dirs, files in os.walk(self.watch_folder):
+                for file in files:
+                    filepath = os.path.join(root, file)
+                    if not self._should_ignore(filepath):
+                        current_files.add(filepath)
+            
+            # Compara com arquivos já sincronizados
+            if not hasattr(self, 'synced_files'):
+                self.synced_files = current_files.copy()
+                return
+            
+            # Encontra arquivos novos
+            new_files = current_files - self.synced_files
+            for filepath in new_files:
+                self.logger.info(f"📁 Arquivo novo detectado (verificação): {filepath}")
+                self.send_file(filepath, 'CREATE')
+                time.sleep(0.1)
+            
+            # Atualiza lista de arquivos sincronizados
+            self.synced_files = current_files.copy()
+            
+        except Exception as e:
+            self.logger.error(f"Erro ao verificar arquivos novos: {e}")
+    
     def run(self):
         """Loop principal do cliente"""
         self.logger.info("=" * 60)
@@ -236,16 +267,25 @@ class FileSyncClient:
         observer.start()
         
         self.logger.info("Monitoramento ativo. Aguardando alterações...")
+        self.logger.info(f"📁 Pasta monitorada: {os.path.abspath(self.watch_folder)}")
+        self.logger.info(f"👀 Watchdog iniciado: {observer.is_alive()}")
         
         try:
+            # Loop infinito de verificação constante
             while True:
                 # Tenta reconectar se desconectado
                 if not self.is_connected:
                     self.logger.info("Tentando reconectar...")
                     if self.connect():
                         self.process_pending_files()
+                    time.sleep(self.reconnect_interval)
+                    continue
                 
-                time.sleep(self.reconnect_interval)
+                # Verifica arquivos novos constantemente (a cada 1 segundo)
+                self.check_for_new_files()
+                
+                # Pequena pausa para não sobrecarregar o sistema
+                time.sleep(1)
                 
         except KeyboardInterrupt:
             self.logger.info("Cliente encerrado pelo usuário")
@@ -265,7 +305,7 @@ class FileChangeHandler(FileSystemEventHandler):
     
     def on_created(self, event):
         if not event.is_directory:
-            self.client.logger.debug(f"Novo arquivo detectado: {event.src_path}")
+            self.client.logger.info(f"📁 Novo arquivo detectado: {event.src_path}")
             time.sleep(0.2)  # Aguarda o arquivo ser completamente criado
             self.client.send_file(event.src_path, 'CREATE')
     
@@ -276,14 +316,14 @@ class FileChangeHandler(FileSystemEventHandler):
             last_time = self.last_modified.get(event.src_path, 0)
             
             if current_time - last_time > 2:  # 2 segundos de cooldown
-                self.client.logger.debug(f"Arquivo modificado: {event.src_path}")
+                self.client.logger.info(f"📝 Arquivo modificado: {event.src_path}")
                 self.last_modified[event.src_path] = current_time
                 time.sleep(0.2)
                 self.client.send_file(event.src_path, 'MODIFY')
     
     def on_deleted(self, event):
         if not event.is_directory:
-            self.client.logger.debug(f"Arquivo deletado: {event.src_path}")
+            self.client.logger.info(f"🗑️ Arquivo deletado: {event.src_path}")
             self.client.send_file(event.src_path, 'DELETE')
 
 def main():

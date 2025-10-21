@@ -389,30 +389,27 @@ python client_service.py remove     # Desinstalar
 ### No Cliente (Empresa)
 
 1. Coloque arquivos na pasta `pasta_para_sincronizar`
-2. **⚠️ IMPORTANTE:** Se os arquivos já existiam antes de iniciar o serviço:
-   ```cmd
-   python client_service.py restart
-   ```
-3. **Novos arquivos** criados depois do serviço iniciar sincronizam automaticamente
-4. Modificações e exclusões também são sincronizadas
+2. **Os arquivos sincronizam AUTOMATICAMENTE em até 1 segundo!** ⚡
+3. Modificações e exclusões também são sincronizadas automaticamente
 
 ### No Servidor (Contador)
 
 1. Os arquivos aparecem automaticamente em `pasta_sincronizada`
 2. Organize como preferir - a estrutura de pastas é preservada
 
-### 💡 Dica Importante
+### 💡 Como Funciona
 
-**Arquivos existentes vs Arquivos novos:**
-- **Arquivos já existentes:** Precisam de restart do serviço para sincronizar
-- **Arquivos novos:** Sincronizam automaticamente em tempo real
-- **Modificações:** Sincronizam automaticamente
+**Sistema de Verificação Contínua:**
+- ✅ **Verifica arquivos novos a cada 1 segundo**
+- ✅ **Sincronização instantânea e automática**
+- ✅ **Não precisa reiniciar o serviço**
+- ✅ **Funciona 24/7 em background**
 
-**Quando reiniciar o cliente:**
-```cmd
-# Sempre que tiver arquivos antigos para sincronizar
-python client_service.py restart
-```
+**Comportamento:**
+- **Arquivos novos:** Detectados e sincronizados em até 1 segundo
+- **Arquivos modificados:** Sincronizados automaticamente
+- **Arquivos deletados:** Sincronizados automaticamente
+- **Sistema sempre ativo:** Loop de verificação constante
 
 ---
 
