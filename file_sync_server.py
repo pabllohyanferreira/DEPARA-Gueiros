@@ -1,6 +1,7 @@
 import socket
 import os
 import json
+import time
 import threading
 import logging
 import hashlib
@@ -176,6 +177,7 @@ class FileSyncServer:
         server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server_socket.bind((self.host, self.port))
         server_socket.listen(5)
+        server_socket.settimeout(5.0)  # Timeout de 5 segundos para verificações periódicas
         
         self.logger.info("=" * 60)
         self.logger.info("🚀 SERVIDOR DE SINCRONIZAÇÃO INICIADO")
@@ -187,15 +189,28 @@ class FileSyncServer:
         self.logger.info("Aguardando conexões...")
         self.logger.info("=" * 60)
         
+        last_status_log = time.time()
+        
         try:
             while True:
-                client_socket, address = server_socket.accept()
-                client_thread = threading.Thread(
-                    target=self.handle_client,
-                    args=(client_socket, address)
-                )
-                client_thread.daemon = True
-                client_thread.start()
+                try:
+                    # Tenta aceitar conexão com timeout de 5 segundos
+                    client_socket, address = server_socket.accept()
+                    client_thread = threading.Thread(
+                        target=self.handle_client,
+                        args=(client_socket, address)
+                    )
+                    client_thread.daemon = True
+                    client_thread.start()
+                except socket.timeout:
+                    # Timeout - verifica status e continua
+                    current_time = time.time()
+                    if current_time - last_status_log >= 5:
+                        self.logger.info(f"💚 Servidor ativo - Clientes conectados: {self.active_clients} | "
+                                       f"Arquivos recebidos: {self.total_files_received} | "
+                                       f"Dados transferidos: {self.total_bytes_received / (1024*1024):.2f} MB")
+                        last_status_log = current_time
+                    continue
         except KeyboardInterrupt:
             self.logger.info("Servidor encerrado pelo usuário")
         except Exception as e:
