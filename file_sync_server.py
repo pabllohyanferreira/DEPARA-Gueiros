@@ -4,7 +4,7 @@ import json
 import time
 import threading
 import logging
-from datetime import datetime
+import subprocess
 
 class FileSyncServer:
     def __init__(self, config_file='config.json'):
@@ -26,8 +26,9 @@ class FileSyncServer:
             os.makedirs(self.sync_folder)
             self.logger.info(f"Pasta criada: {self.sync_folder}")
         
-        self.active_clients = 0
+        self.active_clients = {}
         self.total_files = 0
+        self.radmin_clients = {}
     
     def _setup_logging(self):
         """Configura logs"""
@@ -44,6 +45,48 @@ class FileSyncServer:
             ]
         )
         self.logger = logging.getLogger(__name__)
+    
+    def _get_radmin_clients(self):
+        """Detecta clientes Radmin conectados"""
+        try:
+            # Executa comando para listar clientes Radmin
+            result = subprocess.run(['radmin.exe', '/list'], 
+                                  capture_output=True, text=True, timeout=10)
+            if result.returncode == 0:
+                clients = []
+                for line in result.stdout.split('\n'):
+                    if 'Connected' in line and 'Client' in line:
+                        # Extrai nome do cliente da linha
+                        parts = line.split()
+                        for i, part in enumerate(parts):
+                            if 'Client' in part and i + 1 < len(parts):
+                                client_name = parts[i + 1]
+                                clients.append(client_name)
+                return clients
+        except Exception as e:
+            self.logger.debug(f"Erro ao detectar Radmin: {e}")
+        return []
+    
+    def _get_client_name_from_ip(self, client_ip):
+        """Obtém nome do cliente Radmin baseado no IP"""
+        try:
+            # Tenta fazer lookup reverso do IP
+            import socket
+            try:
+                hostname = socket.gethostbyaddr(client_ip)[0]
+                return hostname
+            except:
+                return client_ip
+        except:
+            return client_ip
+    
+    def _create_client_folder(self, client_name):
+        """Cria pasta específica para o cliente"""
+        client_folder = os.path.join(self.sync_folder, client_name)
+        if not os.path.exists(client_folder):
+            os.makedirs(client_folder)
+            self.logger.info(f"📁 Pasta criada para cliente: {client_name}")
+        return client_folder
     
     def _verify_auth(self, client_socket):
         """Verifica autenticação"""
@@ -62,16 +105,28 @@ class FileSyncServer:
     
     def handle_client(self, client_socket, address):
         """Processa cliente conectado"""
-        self.logger.info(f"✅ Cliente conectado: {address}")
-        self.active_clients += 1
+        client_ip = address[0]
+        client_name = self._get_client_name_from_ip(client_ip)
+        
+        self.logger.info(f"✅ Cliente conectado: {client_name} ({address})")
+        
+        # Adiciona cliente à lista de ativos
+        self.active_clients[client_ip] = {
+            'name': client_name,
+            'connected_at': time.time(),
+            'files_received': 0
+        }
         
         try:
             # Autenticação
             if not self._verify_auth(client_socket):
-                self.logger.warning(f"❌ Autenticação falhou: {address}")
+                self.logger.warning(f"❌ Autenticação falhou: {client_name}")
                 return
             
-            self.logger.info(f"🔐 Cliente autenticado: {address}")
+            self.logger.info(f"🔐 Cliente autenticado: {client_name}")
+            
+            # Cria pasta específica para o cliente
+            client_folder = self._create_client_folder(client_name)
             
             # Loop de recebimento de arquivos
             while True:
@@ -87,8 +142,8 @@ class FileSyncServer:
                 filepath = header['filepath']
                 filesize = header['filesize']
                 
-                # Caminho completo
-                full_path = os.path.join(self.sync_folder, filepath)
+                # Caminho completo dentro da pasta do cliente
+                full_path = os.path.join(client_folder, filepath)
                 os.makedirs(os.path.dirname(full_path), exist_ok=True)
                 
                 # Recebe arquivo
@@ -102,17 +157,20 @@ class FileSyncServer:
                         received += len(chunk)
                 
                 self.total_files += 1
-                self.logger.info(f"📥 Recebido: {filepath} ({filesize} bytes) - Total: {self.total_files} arquivos")
+                self.active_clients[client_ip]['files_received'] += 1
+                
+                self.logger.info(f"📥 Recebido de {client_name}: {filepath} ({filesize} bytes)")
                 
                 # Envia confirmação
                 client_socket.send(b'OK')
                 
         except Exception as e:
-            self.logger.error(f"❌ Erro: {e}")
+            self.logger.error(f"❌ Erro com cliente {client_name}: {e}")
         finally:
             client_socket.close()
-            self.active_clients -= 1
-            self.logger.info(f"❌ Cliente desconectado: {address}")
+            if client_ip in self.active_clients:
+                del self.active_clients[client_ip]
+            self.logger.info(f"❌ Cliente desconectado: {client_name}")
     
     def start(self):
         """Inicia servidor"""
@@ -141,7 +199,21 @@ class FileSyncServer:
                 except socket.timeout:
                     # Heartbeat a cada 5 segundos
                     if time.time() - last_heartbeat >= 5:
-                        self.logger.info(f"💚 Ativo - Clientes: {self.active_clients} | Arquivos: {self.total_files}")
+                        # Detecta clientes Radmin
+                        radmin_clients = self._get_radmin_clients()
+                        active_count = len(self.active_clients)
+                        
+                        # Mostra informações dos clientes ativos
+                        client_info = []
+                        for ip, info in self.active_clients.items():
+                            client_info.append(f"{info['name']}({info['files_received']} arquivos)")
+                        
+                        self.logger.info(f"💚 Ativo - Clientes conectados: {active_count} | Arquivos totais: {self.total_files}")
+                        if client_info:
+                            self.logger.info(f"📋 Clientes: {', '.join(client_info)}")
+                        if radmin_clients:
+                            self.logger.info(f"🔗 Radmin conectados: {', '.join(radmin_clients)}")
+                        
                         last_heartbeat = time.time()
                     continue
         except KeyboardInterrupt:

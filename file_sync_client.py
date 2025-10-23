@@ -3,7 +3,6 @@ import os
 import json
 import time
 import logging
-import hashlib
 
 class FileSyncClient:
     def __init__(self, config_file='config.json'):
@@ -15,7 +14,6 @@ class FileSyncClient:
         self.server_port = config['client']['server_port']
         self.watch_folder = config['client']['watch_folder']
         self.auth_token = config['client']['auth_token']
-        self.reconnect_interval = config['client']['reconnect_interval']
         self.ignore_patterns = config['client']['ignore_patterns']
         self.log_file = config['client']['log_file']
         
@@ -49,9 +47,21 @@ class FileSyncClient:
     
     def _should_ignore(self, filename):
         """Verifica se deve ignorar arquivo"""
+        filename_lower = filename.lower()
         for pattern in self.ignore_patterns:
-            if pattern.replace('*', '') in filename:
-                return True
+            pattern_lower = pattern.lower()
+            if pattern_lower.startswith('*'):
+                # Padrão que termina com algo específico
+                if filename_lower.endswith(pattern_lower[1:]):
+                    return True
+            elif pattern_lower.endswith('*'):
+                # Padrão que começa com algo específico
+                if filename_lower.startswith(pattern_lower[:-1]):
+                    return True
+            else:
+                # Padrão exato
+                if pattern_lower == filename_lower:
+                    return True
         return False
     
     def _get_file_signature(self, filepath):
@@ -144,6 +154,7 @@ class FileSyncClient:
     def scan_and_sync(self):
         """Varre pasta e sincroniza arquivos novos ou modificados"""
         if not os.path.exists(self.watch_folder):
+            self.logger.warning(f"Pasta não existe: {self.watch_folder}")
             return
         
         # Conecta se não estiver conectado
@@ -152,7 +163,9 @@ class FileSyncClient:
                 return
         
         try:
-            # Varre todos os arquivos
+            files_to_sync = []
+            
+            # Primeiro, coleta todos os arquivos que precisam ser sincronizados
             for root, dirs, files in os.walk(self.watch_folder):
                 for filename in files:
                     # Ignora arquivos temporários
@@ -164,13 +177,18 @@ class FileSyncClient:
                     # Verifica se arquivo é novo ou foi modificado
                     signature = self._get_file_signature(filepath)
                     if signature and signature not in self.sent_files:
-                        # Arquivo novo ou modificado
-                        if self.send_file(filepath):
-                            self.sent_files[signature] = time.time()
-                        time.sleep(0.1)
-                        
+                        files_to_sync.append(filepath)
+            
+            # Sincroniza arquivos coletados
+            for filepath in files_to_sync:
+                signature = self._get_file_signature(filepath)
+                if self.send_file(filepath):
+                    self.sent_files[signature] = time.time()
+                time.sleep(0.05)  # Pequena pausa entre envios
+                
         except Exception as e:
             self.logger.error(f"❌ Erro ao varrer pasta: {e}")
+            self.disconnect()
     
     def run(self):
         """Loop principal - Verifica e sincroniza a cada 3 segundos"""
@@ -182,13 +200,26 @@ class FileSyncClient:
         self.logger.info(f"⏱️ Verificação: A cada 3 segundos")
         self.logger.info("=" * 60)
         
+        sync_count = 0
+        
         # Loop infinito
         while True:
             try:
-                self.logger.info("🔍 Verificando arquivos...")
+                sync_count += 1
+                self.logger.info(f"🔍 Verificação #{sync_count} - Verificando arquivos...")
+                
+                files_before = len(self.sent_files)
                 self.scan_and_sync()
+                files_after = len(self.sent_files)
+                
+                if files_after > files_before:
+                    self.logger.info(f"✅ {files_after - files_before} arquivo(s) sincronizado(s)")
+                
                 time.sleep(3)  # Aguarda 3 segundos
                 
+            except KeyboardInterrupt:
+                self.logger.info("🛑 Cliente encerrado pelo usuário")
+                break
             except Exception as e:
                 self.logger.error(f"❌ Erro: {e}")
                 time.sleep(3)
