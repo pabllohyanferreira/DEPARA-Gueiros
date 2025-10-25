@@ -88,6 +88,17 @@ class FileSyncServer:
             self.logger.info(f"📁 Pasta criada para cliente: {client_name}")
         return client_folder
     
+    def _get_month_folder(self, client_folder, creation_time):
+        """Cria pasta do mês baseada na data de criação do arquivo"""
+        from datetime import datetime
+        creation_date = datetime.fromtimestamp(creation_time)
+        file_month = creation_date.month
+        month_folder = os.path.join(client_folder, f"mes_{file_month}")
+        if not os.path.exists(month_folder):
+            os.makedirs(month_folder)
+            self.logger.info(f"📅 Pasta do mês criada: mes_{file_month}")
+        return month_folder
+    
     def _verify_auth(self, client_socket):
         """Verifica autenticação"""
         try:
@@ -141,9 +152,13 @@ class FileSyncServer:
                 
                 filepath = header['filepath']
                 filesize = header['filesize']
+                creation_time = header.get('creation_time', time.time())  # Fallback para data atual se não fornecida
                 
-                # Caminho completo dentro da pasta do cliente
-                full_path = os.path.join(client_folder, filepath)
+                # Cria pasta do mês baseada na data de criação do arquivo
+                month_folder = self._get_month_folder(client_folder, creation_time)
+                
+                # Caminho completo dentro da pasta do mês
+                full_path = os.path.join(month_folder, filepath)
                 os.makedirs(os.path.dirname(full_path), exist_ok=True)
                 
                 # Recebe arquivo
@@ -159,7 +174,11 @@ class FileSyncServer:
                 self.total_files += 1
                 self.active_clients[client_ip]['files_received'] += 1
                 
-                self.logger.info(f"📥 Recebido de {client_name}: {filepath} ({filesize} bytes)")
+                # Obtém o nome da pasta do mês para o log baseado na data de criação
+                from datetime import datetime
+                creation_date = datetime.fromtimestamp(creation_time)
+                file_month = creation_date.month
+                self.logger.info(f"📥 Recebido de {client_name} (mes_{file_month}): {filepath} ({filesize} bytes)")
                 
                 # Envia confirmação
                 client_socket.send(b'OK')

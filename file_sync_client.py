@@ -123,10 +123,15 @@ class FileSyncClient:
             # Caminho relativo
             relative_path = os.path.relpath(filepath, self.watch_folder)
             
+            # Obtém data de criação do arquivo
+            file_stat = os.stat(filepath)
+            file_creation_time = file_stat.st_ctime
+            
             # Prepara cabeçalho
             header = {
                 'filepath': relative_path,
-                'filesize': len(file_data)
+                'filesize': len(file_data),
+                'creation_time': file_creation_time
             }
             
             # Envia cabeçalho
