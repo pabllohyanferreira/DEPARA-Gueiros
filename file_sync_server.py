@@ -5,22 +5,27 @@ import time
 import threading
 import logging
 import subprocess
+from typing import Optional
+
+from config_watcher import ConfigWatcher
 
 class FileSyncServer:
     def __init__(self, config_file='config.json'):
-        # Carrega configurações
-        with open(config_file, 'r', encoding='utf-8') as f:
-            config = json.load(f)
-        
-        self.host = config['server']['host']
-        self.port = config['server']['port']
-        self.sync_folder = config['server']['sync_folder']
-        self.auth_token = config['server']['auth_token']
-        self.log_file = config['server']['log_file']
-        
-        # Configura logging
-        self._setup_logging()
-        
+        self.config_file = os.path.abspath(config_file)
+        self.reload_event = threading.Event()
+        self._watcher: Optional[ConfigWatcher] = None
+        self._server_socket: Optional[socket.socket] = None
+        self._socket_needs_rebind = False
+
+        self.host = ''
+        self.port = 0
+        self.sync_folder = ''
+        self.auth_token = ''
+        self.log_file = ''
+
+        self._load_config()
+        self._setup_logging(force=True)
+
         # Cria a pasta de sincronização
         if not os.path.exists(self.sync_folder):
             os.makedirs(self.sync_folder)
@@ -29,8 +34,41 @@ class FileSyncServer:
         self.active_clients = {}
         self.total_files = 0
         self.radmin_clients = {}
+        self._start_config_watcher()
+        self.logger.info("Configuração do servidor carregada com sucesso")
+
+    def _load_config(self):
+        """Carrega informações do config.json."""
+        with open(self.config_file, 'r', encoding='utf-8') as f:
+            config = json.load(f)
+
+        server_config = config['server']
+        self.host = server_config['host']
+        self.port = server_config['port']
+        self.sync_folder = server_config['sync_folder']
+        self.auth_token = server_config['auth_token']
+        self.log_file = server_config['log_file']
+        self.config_mtime = os.path.getmtime(self.config_file)
+
+    def _start_config_watcher(self):
+        if self._watcher:
+            return
+        self._watcher = ConfigWatcher(self.config_file, self._on_config_change)
+        self._watcher.start()
+
+    def _create_server_socket(self) -> socket.socket:
+        """Cria e configura o socket do servidor com os parâmetros atuais."""
+        server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server_socket.bind((self.host, self.port))
+        server_socket.listen(5)
+        server_socket.settimeout(5.0)
+        self._server_socket = server_socket
+        self._socket_needs_rebind = False
+        self.logger.info(f"Socket de escuta ativo em {self.host}:{self.port}")
+        return server_socket
     
-    def _setup_logging(self):
+    def _setup_logging(self, force: bool = False):
         """Configura logs"""
         log_dir = os.path.dirname(self.log_file)
         if log_dir and not os.path.exists(log_dir):
@@ -42,9 +80,63 @@ class FileSyncServer:
             handlers=[
                 logging.FileHandler(self.log_file, encoding='utf-8'),
                 logging.StreamHandler()
-            ]
+            ],
+            force=force
         )
         self.logger = logging.getLogger(__name__)
+
+    def _on_config_change(self):
+        """Callback quando config.json é modificado."""
+        if self.reload_event.is_set():
+            return
+        try:
+            self.logger.warning("config.json modificado; recarregando configurações do servidor em breve.")
+        except Exception:
+            pass
+        self.reload_event.set()
+
+    def _apply_config_update(self):
+        """Recarrega a configuração e ajusta recursos conforme necessário."""
+        if not self.reload_event.is_set():
+            return
+
+        self.reload_event.clear()
+
+        old_host = self.host
+        old_port = self.port
+        old_sync_folder = self.sync_folder
+        old_log_file = self.log_file
+
+        self.logger.warning("Recarregando configurações do servidor...")
+
+        try:
+            self._load_config()
+        except Exception as exc:
+            self.logger.error(f"Erro ao recarregar config.json: {exc}")
+            # Tenta novamente no próximo ciclo.
+            self.reload_event.set()
+            return
+
+        if self.log_file != old_log_file:
+            self._setup_logging(force=True)
+            self.logger.info(f"Arquivo de log atualizado para {self.log_file}")
+
+        if not os.path.exists(self.sync_folder):
+            os.makedirs(self.sync_folder)
+            self.logger.info(f"Pasta criada: {self.sync_folder}")
+
+        if self.sync_folder != old_sync_folder:
+            self.logger.info("Pasta de sincronização alterada; novos arquivos serão salvos no novo destino.")
+
+        if (self.host, self.port) != (old_host, old_port):
+            self.logger.info("Host/porta alterados; reinicializando socket de escuta.")
+            if self._server_socket:
+                try:
+                    self._server_socket.close()
+                except Exception:
+                    pass
+                self._server_socket = None
+            self._socket_needs_rebind = True
     
     def _get_radmin_clients(self):
         """Detecta clientes Radmin conectados"""
@@ -141,6 +233,9 @@ class FileSyncServer:
             
             # Loop de recebimento de arquivos
             while True:
+                if self.reload_event.is_set():
+                    self.logger.debug(f"Atualização de configuração detectada; encerrando conexão com {client_name}.")
+                    break
                 # Recebe cabeçalho
                 header_size_data = client_socket.recv(4)
                 if not header_size_data:
@@ -193,12 +288,8 @@ class FileSyncServer:
     
     def start(self):
         """Inicia servidor"""
-        server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        server_socket.bind((self.host, self.port))
-        server_socket.listen(5)
-        server_socket.settimeout(5.0)
-        
+        server_socket = self._create_server_socket()
+
         self.logger.info("=" * 60)
         self.logger.info("🚀 SERVIDOR INICIADO")
         self.logger.info("=" * 60)
@@ -210,12 +301,28 @@ class FileSyncServer:
         
         try:
             while True:
+                self._apply_config_update()
+
+                if self._socket_needs_rebind or self._server_socket is None:
+                    server_socket = self._create_server_socket()
+                    last_heartbeat = time.time()
+
+                if self._server_socket is None:
+                    time.sleep(1)
+                    continue
+
                 try:
-                    client_socket, address = server_socket.accept()
+                    client_socket, address = self._server_socket.accept()
+                    if self.reload_event.is_set():
+                        client_socket.close()
+                        continue
                     thread = threading.Thread(target=self.handle_client, args=(client_socket, address))
                     thread.daemon = True
                     thread.start()
                 except socket.timeout:
+                    self._apply_config_update()
+                    if self._socket_needs_rebind:
+                        continue
                     # Heartbeat a cada 5 segundos
                     if time.time() - last_heartbeat >= 5:
                         # Detecta clientes Radmin
@@ -235,10 +342,16 @@ class FileSyncServer:
                         
                         last_heartbeat = time.time()
                     continue
+                except OSError as exc:
+                    self.logger.debug(f"Socket do servidor encerrado ou indisponível: {exc}")
+                    self._socket_needs_rebind = True
+                    continue
         except KeyboardInterrupt:
             self.logger.info("Servidor encerrado")
         finally:
-            server_socket.close()
+            if self._server_socket:
+                self._server_socket.close()
+                self._server_socket = None
 
 def main():
     server = FileSyncServer()
