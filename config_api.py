@@ -1,6 +1,7 @@
 import json
 import logging
 import shutil
+import sys
 import time
 from pathlib import Path
 from typing import List
@@ -10,7 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, validator
 
 
-BASE_DIR = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).resolve().parent
+else:
+    BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
 BACKUP_DIR = BASE_DIR / "config_backups"
 
