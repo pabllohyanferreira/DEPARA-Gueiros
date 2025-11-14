@@ -4,6 +4,15 @@ watchdog==3.0.0
 # Biblioteca para criar serviços do Windows
 pywin32>=306
 
+# API REST para o configurador
+fastapi>=0.104,<1.0
+uvicorn[standard]>=0.23,<1.0
+pydantic>=1.10,<2.0
+
+# Cliente HTTP e interface desktop
+requests>=2.31,<3.0
+PySide6>=6.6,<7.0
+
 # Utilitários adicionais (opcional, mas recomendado)
 # Para logs mais avançados
 colorlog==6.7.0
